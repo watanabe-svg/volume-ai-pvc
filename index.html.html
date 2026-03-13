@@ -1,0 +1,1412 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Volume Predictor | Pop Edition V7</title>
+    <!-- 外部ライブラリ -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;700;900&family=Nunito:wght@400;700;900&display=swap" rel="stylesheet">
+    <!-- PDF.js for rendering PDF pages to image -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';</script>
+
+    <style>
+        :root {
+            --primary: #FF85A2; /* Soft Pop Pink */
+            --secondary: #70E1D5; /* Liquid Mint */
+            --accent: #FFD93D; /* Sun Glow */
+            --bg-start: #fdfbfb;
+            --bg-end: #ebedee;
+            --glass: rgba(255, 255, 255, 0.6);
+            --glass-border: rgba(255, 255, 255, 0.4);
+            --text-main: #2D3436;
+            --liquid-glow: 0 10px 40px rgba(112, 225, 213, 0.2);
+        }
+
+        body { 
+            font-family: 'Nunito', 'M PLUS Rounded 1c', sans-serif; 
+            background: linear-gradient(135deg, var(--bg-start) 0%, var(--bg-end) 100%);
+            color: var(--text-main);
+            overflow-x: hidden;
+            min-height: 100vh;
+            position: relative;
+        }
+
+        /* Animated Liquid Blobs */
+        .liquid-blob {
+            position: fixed;
+            z-index: -1;
+            filter: blur(80px);
+            opacity: 0.5;
+            animation: drift 20s infinite alternate-reverse ease-in-out;
+            pointer-events: none;
+        }
+        @keyframes drift {
+            0% { transform: translate(0, 0) scale(1); }
+            100% { transform: translate(200px, 100px) scale(1.5); }
+        }
+
+        .pop-card {
+            background: var(--glass);
+            backdrop-filter: blur(25px);
+            -webkit-backdrop-filter: blur(25px);
+            border: 1px solid var(--glass-border);
+            border-radius: 2.5rem;
+            box-shadow: var(--liquid-glow);
+            transition: all 0.5s cubic-bezier(0.23, 1, 0.32, 1);
+        }
+        .pop-card:hover {
+            transform: translateY(-5px);
+            border: 2px solid #e2e8f0; 
+            color: var(--text-main); 
+            padding: 1rem 1.25rem; 
+            border-radius: 1rem; 
+            width: 100%; 
+            outline: none; 
+            font-weight: 700;
+            font-size: 1.1rem;
+            transition: all 0.3s;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+        }
+        .input-box:focus { 
+            border-color: var(--secondary); 
+            box-shadow: 0 0 0 4px rgba(78, 205, 196, 0.2);
+            transform: scale(1.02);
+        }
+
+        .hero-title {
+            font-weight: 900;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, var(--primary), #FF8E53);
+            -webkit-background-clip: text;
+            background-clip: text;
+            -webkit-text-fill-color: transparent;
+            text-shadow: 2px 2px 10px rgba(255, 107, 107, 0.2);
+        }
+
+        .scan-line { 
+            position: absolute; width: 100%; height: 4px; 
+            background: linear-gradient(to right, transparent, var(--secondary), transparent);
+            box-shadow: 0 0 20px var(--secondary); 
+            top: 0; animation: scan 3s infinite cubic-bezier(0.4, 0, 0.2, 1); z-index: 10; 
+        }
+        @keyframes scan { 0% { top: 0; opacity: 0; } 50% { opacity: 1; } 100% { top: 100%; opacity: 0; } }
+
+        .btn-pop {
+            background: var(--primary);
+            color: white;
+            border-radius: 1.5rem;
+            font-weight: 800;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            box-shadow: 0 8px 20px rgba(255, 107, 107, 0.3);
+            transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1); /* Bouncy transition */
+        }
+        .btn-pop:hover:not(:disabled) {
+            transform: translateY(-3px) scale(1.03);
+            box-shadow: 0 12px 25px rgba(255, 107, 107, 0.4);
+            background: #ff5252;
+        }
+        .btn-pop:active:not(:disabled) {
+            transform: translateY(1px) scale(0.98);
+        }
+        
+        .btn-secondary {
+            background: var(--secondary);
+            box-shadow: 0 8px 20px rgba(78, 205, 196, 0.3);
+        }
+        .btn-secondary:hover:not(:disabled) {
+            background: #3bbcb3;
+            box-shadow: 0 12px 25px rgba(78, 205, 196, 0.4);
+        }
+
+        /* Console */
+        .console-text {
+            font-family: 'ui-monospace', 'SFMono-Regular', Menlo, Monaco, Consolas, monospace;
+            color: var(--text-light);
+            background: #ffffff;
+            border-radius: 1rem;
+            border: 2px solid #e2e8f0;
+        }
+        
+        /* Drag & Drop active state */
+        .dragover {
+            background: rgba(78, 205, 196, 0.1) !important;
+            border: 3px dashed var(--secondary) !important;
+            transform: scale(1.02);
+        }
+        
+        /* Custom scrollbar */
+        .custom-scrollbar::-webkit-scrollbar { width: 8px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+        
+        .badge {
+            background: linear-gradient(135deg, #FFE66D, #FFD166);
+            color: #d35400;
+            padding: 0.25rem 0.75rem;
+            border-radius: 1rem;
+            font-weight: 900;
+            font-size: 0.75rem;
+            box-shadow: 0 4px 10px rgba(255, 230, 109, 0.4);
+        }
+
+        .shape-btn {
+            padding: 0.5rem;
+            border-radius: 0.75rem;
+            border: 1px solid #e2e8f0;
+            transition: all 0.2s;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 0.25rem;
+            background-color: rgba(255, 255, 255, 0.5);
+            color: #94a3b8;
+            cursor: pointer;
+        }
+        .shape-btn:hover {
+            background-color: white;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+        .shape-btn.active {
+            border-color: #2dd4bf;
+            background-color: #f0fdfa;
+            color: #0d9488;
+            box-shadow: 0 0 0 4px rgba(45, 212, 191, 0.1);
+            transform: translateY(-2px);
+        }
+        .shape-btn svg {
+            filter: drop-shadow(0 1px 1px rgba(0,0,0,0.05));
+        }
+        .shape-btn.active svg {
+            filter: drop-shadow(0 4px 3px rgba(0,0,0,0.1));
+        }
+
+        @media print {
+            body { 
+                background: white !important; 
+                padding: 0.3cm !important; 
+                margin: 0 !important; 
+                color: black !important;
+                background-image: none !important;
+                font-size: 8.5pt !important;
+                line-height: 1.1 !important;
+            }
+            header, 
+            #api-key-ui, 
+            .lg\:w-auto, 
+            #status-msg, 
+            #save-record-btn, 
+            #export-csv-btn, 
+            #clear-history-btn,
+            button:not(#print-report-btn),
+            .badge, 
+            .scan-line, 
+            #reset-file, 
+            #pdf-preview,
+            #offset-container,
+            #shape-selector-container,
+            .xl\:col-span-5 > div:nth-child(2), /* Data History */
+            .xl\:col-span-5 > div:nth-child(3), /* System Log */
+            .absolute:not(.print-keep),
+            .sr-only, 
+            .sr-only + div,
+            .mt-8.flex.items-center.justify-between.bg-white\/50,
+            #multiplier-row {
+                display: none !important;
+            }
+            /* Ensure the results block is visible */
+            .pop-card {
+                border: 1px solid #eee !important;
+                box-shadow: none !important;
+                background: white !important;
+                padding: 0.4rem !important;
+                margin-bottom: 0.3rem !important;
+                display: block !important;
+                page-break-inside: avoid;
+                border-radius: 0.4rem !important;
+            }
+            .grid { display: block !important; }
+            .xl\:col-span-12, .xl\:col-span-7, .xl\:col-span-5 { width: 100% !important; display: block !important; padding: 0 !important; }
+            #preview-container { display: block !important; margin-bottom: 0.3cm !important; }
+            #image-preview { 
+                display: block !important; 
+                opacity: 1 !important;
+                visibility: visible !important;
+                max-height: 8.5cm !important;
+                height: auto !important;
+                margin: 0 auto !important;
+                border: 1px solid #000 !important;
+            }
+            input.input-box {
+                border: none !important;
+                border-bottom: 1px solid #eee !important;
+                background: transparent !important;
+                color: black !important;
+                font-weight: 700 !important;
+                padding: 0 !important;
+                height: auto !important;
+                font-size: 9pt !important;
+            }
+            label { color: #555 !important; font-size: 7pt !important; margin-bottom: 0 !important; }
+            .hero-title { display: none; }
+            .bg-gradient-to-r, .bg-gradient-to-br { 
+                background: #fbfbfb !important; 
+                color: black !important; 
+                border: 1px solid #eee !important; 
+            }
+            #final-vol, #final-weight { color: black !important; -webkit-text-fill-color: black !important; font-size: 22pt !important; }
+            #ratio-text { display: none !important; }
+            .xl\:col-span-12 > div:last-child { display: block !important; }
+            .xl\:col-span-5 > div:first-child { 
+                margin-top: 0.2cm; 
+                border: 1px solid #000 !important;
+                display: block !important;
+            }
+            #final-vol-container, #final-weight-container {
+                padding: 0.4rem !important;
+                margin-bottom: 0.2rem !important;
+                border: 1px solid #eee !important;
+            }
+            .grid-cols-2, .lg\:grid-cols-3 { 
+                display: grid !important;
+                grid-template-columns: repeat(3, 1fr) !important; 
+                gap: 0.2cm 0.5cm !important; 
+            }
+            .mt-8.grid { margin-top: 0.2cm !important; }
+            .text-teal-100, .text-teal-600, .text-rose-500, .text-slate-500 { color: black !important; }
+            h3 { font-size: 8.5pt !important; margin-bottom: 0.2rem !important; }
+            .p-8, .p-6, .p-4 { padding: 0.4rem !important; }
+            .space-y-6 > * + * { margin-top: 0.2rem !important; }
+        }
+    </style>
+</head>
+<body class="min-h-screen selection:bg-rose-200">
+    <!-- Liquid Background Elements -->
+    <div class="liquid-blob bg-pink-200 w-96 h-96 top-[-10%] left-[-5%]"></div>
+    <div class="liquid-blob bg-teal-100 w-80 h-80 bottom-[10%] right-[10%]" style="animation-delay: -5s;"></div>
+    <div class="liquid-blob bg-purple-100 w-64 h-64 top-[40%] right-[20%]" style="animation-delay: -10s;"></div>
+
+    <div class="max-w-[1600px] mx-auto p-4 md:p-8 lg:p-12 space-y-8">
+        <!-- PRINT ONLY HEADER -->
+        <div class="hidden print:block mb-8 border-b-2 border-slate-800 pb-4">
+            <h1 data-i18n="reportTitle" class="text-3xl font-black text-slate-800 mb-2">AI 体積・重量計算レポート</h1>
+            <div class="flex justify-between text-sm font-bold text-slate-500">
+                <span id="print-date"></span>
+                <span id="print-time"></span>
+            </div>
+        </div>
+
+        <!-- HEADER -->
+        <header class="flex flex-col md:flex-row justify-between items-center gap-6 mb-12">
+            <div class="flex items-center gap-5 group">
+                <div class="w-16 h-16 bg-gradient-to-br from-pink-400 to-teal-400 rounded-[2.5rem] flex items-center justify-center shadow-lg group-hover:rotate-12 transition-all duration-500">
+                    <i data-lucide="sparkles" class="w-8 h-8 text-white animate-pulse"></i>
+                </div>
+                <div>
+                    <h1 class="text-4xl md:text-5xl hero-title">AI Volume Predictor</h1>
+                    <div class="flex items-center gap-3 mt-1">
+                        <span class="flex items-center gap-1.5 text-teal-600 text-xs font-black bg-white/50 px-3 py-1 rounded-full border border-teal-100 backdrop-blur-sm">
+                            <span class="w-2 h-2 bg-teal-400 rounded-full animate-pulse"></span>
+                            <span data-i18n="systemReady">System Ready</span>
+                        </span>
+                        <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest">Liquid Vision V7</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="w-full lg:w-auto pop-card p-3 px-6">
+                <div class="flex items-center gap-6">
+                    <!-- Language Toggle -->
+                    <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200">
+                        <button id="lang-ja-btn" class="px-3 py-1 text-[10px] font-black rounded-lg transition-all scale-100">JP</button>
+                        <button id="lang-en-btn" class="px-3 py-1 text-[10px] font-black rounded-lg transition-all scale-100">EN</button>
+                    </div>
+                    <div class="h-8 w-px bg-slate-200 hidden md:block"></div>
+                    <div class="flex items-center gap-4">
+                        <div class="text-right">
+                            <label data-i18n="apiKeyLabel" class="text-[10px] text-slate-400 font-bold uppercase tracking-wider block">Gemini API Key</label>
+                            <a data-i18n="getApiKey" href="https://aistudio.google.com/app/apikey" target="_blank" class="text-[10px] text-teal-500 font-bold hover:underline">取得はこちら</a>
+                        </div>
+                        <input type="password" id="api-key-ui" placeholder="••••••••••••••••" 
+                            class="bg-slate-50 border-2 border-slate-200 rounded-xl px-4 py-2 text-sm outline-none text-slate-700 focus:border-teal-400 focus:bg-white transition-colors font-mono w-40 md:w-64">
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <div class="grid grid-cols-1 xl:grid-cols-12 gap-8">
+            
+            <!-- LEFT COLUMN: SCANNER & PARAMS -->
+            <div class="xl:col-span-7 space-y-8 flex flex-col">
+                <!-- DRAWING UPLOAD BOX -->
+                <div id="drop-zone" class="pop-card p-8 min-h-[400px] flex flex-col items-center justify-center relative overflow-hidden cursor-pointer border-2 border-dashed border-slate-300 hover:border-rose-300 hover:bg-rose-50/50 group transition-all">
+                    <input type="file" id="file-input" class="hidden" accept="image/*,application/pdf">
+                    
+                    <div id="upload-ui" class="text-center transition-all duration-500">
+                        <div class="w-20 h-20 bg-rose-100 rounded-full flex items-center justify-center mb-6 mx-auto group-hover:scale-110 group-hover:bg-rose-200 transition-all shadow-md">
+                            <i data-lucide="image-plus" class="w-10 h-10 text-rose-500"></i>
+                        </div>
+                        <h2 data-i18n="dropZoneTitle" class="text-2xl font-black text-slate-700 mb-2">図面をドロップ または ペースト (Ctrl+V)</h2>
+                        <p data-i18n="dropZoneSub" class="text-slate-500 text-sm font-bold">クリックしてファイルを選択することもできます</p>
+                    </div>
+                    
+                    <div id="preview-container" class="hidden relative w-full h-full flex flex-col items-center justify-center">
+                        <div id="scan-line" class="hidden scan-line"></div>
+                        <img id="image-preview" src="" class="hidden rounded-2xl shadow-lg max-h-[380px] object-contain border border-slate-200 bg-white p-2">
+                        <iframe id="pdf-preview" src="" class="hidden w-full h-[380px] rounded-2xl border-none bg-white shadow-lg"></iframe>
+                        
+                        <!-- Floating actions over preview -->
+                        <div class="absolute bottom-4 flex gap-4">
+                            <button id="analyze-btn" disabled class="px-8 py-4 btn-pop text-sm flex items-center gap-2 shadow-xl">
+                                <i data-lucide="scan-line" class="w-5 h-5"></i> <span data-i18n="runAnalysis">AI 図面解析を実行</span>
+                            </button>
+                            <button id="reset-file" class="bg-white text-rose-500 border border-slate-200 px-4 py-4 rounded-full shadow-lg hover:bg-rose-50 transition-colors tooltip-trigger" title="画像をクリア">
+                                <i data-lucide="trash-2" class="w-5 h-5"></i>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- PARAMETERS & MANUAL CALC BOX -->
+                <div class="pop-card p-8 flex-grow flex flex-col justify-between relative overflow-hidden">
+                    <!-- Decorative background element -->
+                    <div class="absolute -right-20 -top-20 w-64 h-64 bg-teal-300/10 rounded-full blur-[80px] pointer-events-none"></div>
+
+                    <div class="flex justify-between items-center mb-8 relative z-10">
+                        <h3 class="text-lg font-black text-slate-700 flex items-center gap-2">
+                            <div class="p-2 bg-teal-100 rounded-lg"><i data-lucide="sliders-horizontal" class="w-5 h-5 text-teal-600"></i></div>
+                            <span data-i18n="paramsTitle">抽出パラメータ＆手動調整</span>
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <!-- Advanced Visual Shape Selector -->
+                            <div id="shape-visual-selector" class="grid grid-cols-3 gap-2 bg-slate-50 p-2 rounded-2xl border border-slate-200">
+                                <div class="shape-btn active" data-shape="box" title="四角柱 (Rectangular)">
+                                    <svg viewBox="0 0 64 64" class="w-8 h-8">
+                                        <path d="M32 10 L52 20 L32 30 L12 20 Z" fill="#94a3b8"/> <!-- Top -->
+                                        <path d="M12 20 L12 45 L32 55 L32 30 Z" fill="#64748b"/> <!-- Left -->
+                                        <path d="M52 20 L52 45 L32 55 L32 30 Z" fill="#475569"/> <!-- Right -->
+                                        <path d="M20 48 L32 54 L44 48 L32 42 Z" fill="#0f172a" opacity="0.4"/> <!-- Open Bottom -->
+                                    </svg>
+                                    <span class="text-[8px] font-black uppercase">Box</span>
+                                </div>
+                                <div class="shape-btn" data-shape="cylinder" title="円柱 (Cylindrical)">
+                                    <svg viewBox="0 0 64 64" class="w-8 h-8">
+                                        <ellipse cx="32" cy="18" rx="20" ry="8" fill="#94a3b8"/>
+                                        <path d="M12 18 L12 48 A20 8 0 0 0 52 48 L52 18" fill="#64748b"/>
+                                        <ellipse cx="32" cy="48" rx="20" ry="8" fill="#0f172a" opacity="0.4"/>
+                                    </svg>
+                                    <span class="text-[8px] font-black uppercase">Cyl</span>
+                                </div>
+                                <div class="shape-btn" data-shape="cyl_to_box" title="円柱〜四角柱 (Cyl to Box)">
+                                    <svg viewBox="0 0 64 64" class="w-8 h-8">
+                                        <!-- Top Cylindrical Neck -->
+                                        <ellipse cx="32" cy="10" rx="8" ry="3" fill="#cbd5e1"/>
+                                        <path d="M24 10 L24 20 A8 3 0 0 0 40 20 L40 10 Z" fill="#94a3b8"/>
+                                        <!-- Tapered Transition -->
+                                        <path d="M24 20 L12 32 L52 32 L40 20 Z" fill="#94a3b8"/>
+                                        <!-- Rectangular Base -->
+                                        <path d="M12 32 L12 50 L32 60 L52 50 L52 32 L32 40 Z" fill="#64748b"/>
+                                        <path d="M52 32 L52 50 L32 60 L32 40 Z" fill="#475569"/>
+                                        <!-- Open Bottom Shadow -->
+                                        <path d="M20 54 L32 60 L44 54 L32 48 Z" fill="#0f172a" opacity="0.4"/>
+                                    </svg>
+                                    <span class="text-[8px] font-black uppercase">C-B</span>
+                                </div>
+                                <div class="shape-btn" data-shape="cyl_to_cyl" title="円柱〜円柱 (Cyl to Cyl)">
+                                    <svg viewBox="0 0 64 64" class="w-8 h-8">
+                                        <!-- Upper Smaller Cylinder -->
+                                        <ellipse cx="32" cy="10" rx="10" ry="4" fill="#cbd5e1"/>
+                                        <path d="M22 10 L22 25 A10 4 0 0 0 42 25 L42 10" fill="#94a3b8"/>
+                                        <!-- Step / Shoulder -->
+                                        <ellipse cx="32" cy="25" rx="20" ry="8" fill="#94a3b8"/>
+                                        <!-- Lower Larger Cylinder -->
+                                        <path d="M12 25 L12 48 A20 8 0 0 0 52 48 L52 25" fill="#64748b"/>
+                                        <!-- Open Bottom Shadow -->
+                                        <ellipse cx="32" cy="48" rx="18" ry="7" fill="#0f172a" opacity="0.4"/>
+                                    </svg>
+                                    <span class="text-[8px] font-black uppercase">C-C</span>
+                                </div>
+                                <div class="shape-btn" data-shape="box_plus_cyl" title="複合（四角+円柱） (Mixed)">
+                                    <svg viewBox="0 0 64 64" class="w-8 h-8">
+                                        <!-- Main Vertical Body (Grip) -->
+                                        <path d="M30 15 L50 15 L50 50 L30 50 Z" fill="#64748b"/>
+                                        <path d="M50 15 L55 20 L55 55 L50 50 Z" fill="#475569"/>
+                                        <!-- Horizontal Branching Barrel (Cylindrical look) -->
+                                        <path d="M10 20 L30 15 L30 30 L10 32 Z" fill="#94a3b8"/> <!-- Side face -->
+                                        <ellipse cx="10" cy="26" rx="4" ry="6" fill="#cbd5e1"/> <!-- Barrel end -->
+                                        <!-- Connector/Fillet area -->
+                                        <path d="M30 15 L50 15 L50 30 L30 30 Z" fill="#94a3b8"/> 
+                                        <!-- Open Bottom Shadows -->
+                                        <path d="M35 50 L50 50 L55 55 L40 55 Z" fill="#0f172a" opacity="0.4"/>
+                                    </svg>
+                                    <span class="text-[8px] font-black uppercase">Plus</span>
+                                </div>
+                                <div class="shape-btn" data-shape="other" title="その他 (Other)">
+                                    <svg viewBox="0 0 64 64" class="w-8 h-8">
+                                        <circle cx="32" cy="32" r="22" fill="#64748b"/>
+                                        <circle cx="32" cy="32" r="12" fill="#0f172a" opacity="0.4"/>
+                                        <path d="M32 10 L45 20 L40 40 L24 40 L19 20 Z" fill="#94a3b8" opacity="0.7"/>
+                                    </svg>
+                                    <span class="text-[8px] font-black uppercase">Mix</span>
+                                </div>
+                            </div>
+                            <!-- Hidden select for compatibility -->
+                            <select id="val-shape-select" class="hidden">
+                                <option value="box" selected>box</option>
+                                <option value="cylinder">cylinder</option>
+                                <option value="cyl_to_box">cyl_to_box</option>
+                                <option value="cyl_to_cyl">cyl_to_cyl</option>
+                                <option value="box_plus_cyl">box_plus_cyl</option>
+                                <option value="other">other</option>
+                            </select>
+                            <button id="manual-calc-btn" class="px-6 py-3 btn-pop btn-secondary text-xs flex items-center gap-2">
+                                <i data-lucide="calculator" class="w-4 h-4"></i> <span data-i18n="calculateBtn">体積・重量を計算</span>
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 lg:grid-cols-3 gap-6 relative z-10">
+                        <div class="group">
+                            <label data-i18n="labelL" class="text-xs text-slate-500 font-black mb-2 flex items-center gap-1"><i data-lucide="ruler" class="w-3 h-3 text-slate-400"></i> Length L (mm)</label>
+                            <input type="number" id="val-l" value="0.0" step="0.1" class="input-box">
+                        </div>
+                        <div class="group">
+                            <label data-i18n="labelW" class="text-xs text-slate-500 font-black mb-2 flex items-center gap-1"><i data-lucide="arrows-left-right" class="w-3 h-3 text-slate-400"></i> Width W (mm)</label>
+                            <input type="number" id="val-w" value="0.0" step="0.1" class="input-box">
+                        </div>
+                        <div class="group">
+                            <label data-i18n="labelH" class="text-xs text-slate-500 font-black mb-2 flex items-center gap-1"><i data-lucide="arrows-up-down" class="w-3 h-3 text-slate-400"></i> Height H (mm)</label>
+                            <input type="number" id="val-h" value="0.0" step="0.1" class="input-box">
+                        </div>
+                        <div class="group">
+                            <label data-i18n="labelT" class="text-xs text-slate-500 font-black mb-2 flex items-center gap-1"><i data-lucide="move-diagonal" class="w-3 h-3 text-slate-400"></i> Thickness T (mm)</label>
+                            <input type="number" id="val-t" value="0.0" step="0.1" class="input-box">
+                        </div>
+                        <div class="group">
+                            <label data-i18n="labelSteps" class="text-xs text-slate-500 font-black mb-2 flex items-center gap-1" title="断面形状の変化回数"><i data-lucide="step-forward" class="w-3 h-3 text-slate-400"></i> Steps (qty)</label>
+                            <input type="number" id="val-chan" value="0" step="1" class="input-box">
+                        </div>
+                        <div class="group relative">
+                            <label data-i18n="labelRawVol" class="text-xs text-slate-500 font-black mb-2 flex items-center gap-1"><i data-lucide="box" class="w-3 h-3 text-teal-500"></i> AI Raw Vol (mm³)</label>
+                            <input type="number" id="val-base-vol" value="0.0" step="0.1" class="input-box font-black text-teal-600 border-teal-200 bg-teal-50" title="AIが図面形状を考慮して算出したベース体積">
+                            <button id="apply-geom-btn" class="absolute right-2 top-8 p-1.5 bg-white border border-teal-200 rounded-md text-teal-500 hover:bg-teal-50 transition-colors shadow-sm" title="理論値を算出">
+                                <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div class="group hidden">
+                            <!-- Hidden input for Complexity -->
+                            <input type="number" id="val-comp" value="7" step="0.1">
+                        </div>
+                    </div>
+
+                    <div class="mt-8 grid grid-cols-1 md:grid-cols-2 gap-4 relative z-10">
+                        <div class="flex items-center justify-between bg-white/50 p-4 rounded-2xl border border-slate-200">
+                            <div class="relative inline-flex items-center cursor-pointer">
+                                <input type="checkbox" id="isl" class="sr-only peer">
+                                <div class="w-12 h-6 bg-slate-300 rounded-full peer peer-checked:bg-teal-400 transition-all after:content-[''] after:absolute after:top-1 after:left-1 after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:after:translate-x-6 shadow-inner"></div>
+                                <label for="isl" data-i18n="elbowLabel" class="ml-3 text-sm font-bold text-slate-600 select-none cursor-pointer">エルボ形状補正 (L字曲がり)</label>
+                            </div>
+                            <i data-lucide="corner-down-right" class="w-5 h-5 text-slate-300"></i>
+                        </div>
+                        <div id="offset-container" class="bg-white/50 p-4 rounded-2xl border border-slate-200 flex flex-col justify-center">
+                            <label class="text-[10px] text-slate-400 font-black mb-1 flex items-center justify-between">
+                                <span data-i18n="manualOffset">マニュアル補正微調整</span>
+                                <span id="manual-offset-val" class="text-rose-500">±0%</span>
+                            </label>
+                            <input type="range" id="val-manual-offset" min="-50" max="50" value="0" class="w-full accent-rose-500">
+                        </div>
+                    </div>
+                    <!-- Print only elbow status -->
+                    <div class="hidden print:block mt-2 text-xs font-black">
+                        <span data-i18n="elbowLabel">エルボ形状補正</span>: <span id="print-elbow-val">OFF</span> / <span data-i18n="manualOffset">補正</span>: <span id="print-offset-val">0%</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: HUD & DATA LOG -->
+            <div class="xl:col-span-5 space-y-6 flex flex-col">
+                
+                <!-- PREDICTION RESULTS (Merged Vol & Weight) -->
+                <div class="pop-card p-8 relative overflow-hidden bg-gradient-to-br from-white to-orange-50/50">
+                    <div class="absolute -right-10 -bottom-10 w-64 h-64 bg-rose-400/10 rounded-full blur-[80px]"></div>
+                    
+                    <div class="flex justify-between items-start mb-8 relative z-10">
+                        <h3 class="text-sm font-black text-rose-500 uppercase tracking-widest flex items-center gap-2">
+                            <div class="p-1.5 bg-rose-100 rounded-md"><i data-lucide="pie-chart" class="w-4 h-4 text-rose-600"></i></div>
+                            <span data-i18n="finalCalc">Final Calculation</span>
+                        </h3>
+                        <div class="flex items-center gap-2">
+                            <button id="print-report-btn" class="px-4 py-2 bg-indigo-500 text-white rounded-xl text-[10px] font-black hover:bg-indigo-600 transition-all flex items-center gap-1.5 shadow-md shadow-indigo-100">
+                                <i data-lucide="printer" class="w-3.5 h-3.5"></i> <span data-i18n="printBtn">REPORT</span>
+                            </button>
+                            <div class="text-right">
+                                <p data-i18n="densityLabel" class="text-[10px] text-slate-400 font-bold uppercase mb-1">Density SG</p>
+                                <p class="text-sm font-black text-slate-700 bg-slate-100 px-3 py-1 rounded-lg">1.40 g/cm³</p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="space-y-6 relative z-10">
+                        <!-- Volume -->
+                        <div id="final-vol-container" class="bg-white/40 backdrop-blur-md p-6 rounded-[2.5rem] border border-white/50 shadow-sm flex flex-col group transition-all hover:bg-white/60">
+                            <span data-i18n="predictedVol" class="text-xs text-slate-400 font-black uppercase tracking-[0.2em] mb-2">Predicted Volume</span>
+                            <div class="flex items-baseline gap-3">
+                                <span id="final-vol" class="text-5xl md:text-6xl font-black text-slate-800 tracking-tighter group-hover:scale-105 transition-transform origin-left">0</span>
+                                <span class="text-slate-400 font-bold text-lg">mm³</span>
+                            </div>
+                        </div>
+
+                        <!-- Weight -->
+                        <div id="final-weight-container" class="bg-gradient-to-br from-teal-400/80 to-emerald-400/80 backdrop-blur-md p-8 rounded-[3rem] shadow-2xl flex flex-col text-white relative overflow-hidden group">
+                            <i data-lucide="droplets" class="absolute -right-6 -bottom-6 w-40 h-40 opacity-20 group-hover:scale-110 transition-transform duration-1000"></i>
+                            <span data-i18n="optimizedWeight" class="text-xs text-teal-50 font-black uppercase tracking-[0.2em] mb-2 relative z-10">Liquid Weight</span>
+                            <div class="flex items-baseline gap-4 relative z-10">
+                                <span id="final-weight" class="text-6xl md:text-7xl font-black tracking-tighter drop-shadow-xl group-hover:scale-110 transition-transform origin-left">0.00</span>
+                                <span class="text-teal-50 font-bold text-2xl">g</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div id="multiplier-row" class="mt-6 flex justify-between items-center text-xs font-bold relative z-10">
+                        <span class="text-slate-500">補正係数 Multiplier</span>
+                        <span id="ratio-text" class="text-rose-500 bg-rose-50 px-3 py-1 rounded-full border border-rose-100 text-sm">x1.0000</span>
+                    </div>
+                </div>
+
+                <!-- RECORDS HISTORY (New Feature) -->
+                <div class="pop-card p-6 flex-grow flex flex-col relative overflow-hidden">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-black text-slate-700 flex items-center gap-2">
+                            <div class="p-1.5 bg-indigo-100 rounded-md"><i data-lucide="database" class="w-4 h-4 text-indigo-600"></i></div>
+                            <span data-i18n="dataHistory">Data History</span>
+                        </h3>
+                        <div class="flex gap-2">
+                            <button id="save-record-btn" class="text-[10px] font-bold bg-indigo-50 text-indigo-600 border border-indigo-200 px-3 py-1.5 rounded-lg hover:bg-indigo-100 transition-colors flex items-center gap-1">
+                                <i data-lucide="plus-circle" class="w-3 h-3"></i> <span data-i18n="addPresent">Add Present</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- History Table Area -->
+                    <div class="flex-grow bg-white border-2 border-slate-100 rounded-2xl p-2 mb-4 overflow-y-auto custom-scrollbar h-32">
+                        <table class="w-full text-left text-[11px] text-slate-600">
+                            <thead class="sticky top-0 bg-white shadow-sm text-slate-400 font-black uppercase">
+                                <tr>
+                                    <th class="py-2 pl-2">Time</th>
+                                    <th>L/W/H</th>
+                                    <th>RawVol</th>
+                                    <th>Weight</th>
+                                </tr>
+                            </thead>
+                            <tbody id="history-table-body">
+                                <!-- Records will be injected here -->
+                            </tbody>
+                        </table>
+                        <div id="history-empty" class="h-full flex flex-col items-center justify-center text-slate-300">
+                            <i data-lucide="inbox" class="w-8 h-8 mb-2 opacity-50"></i>
+                            <span class="text-xs font-bold">No records saved yet</span>
+                        </div>
+                    </div>
+
+                    <!-- Export Actions -->
+                    <div class="flex gap-3">
+                        <button id="export-csv-btn" class="flex-1 py-3 text-xs font-bold bg-white text-slate-700 border-2 border-slate-200 rounded-xl hover:bg-slate-50 hover:border-slate-300 transition-all flex items-center justify-center gap-2">
+                            <i data-lucide="download" class="w-4 h-4 text-slate-500"></i> <span data-i18n="csvDownload">CSV Download</span>
+                        </button>
+                        <button id="clear-history-btn" class="px-4 py-3 text-xs font-bold bg-white text-rose-500 border-2 border-rose-100 rounded-xl hover:bg-rose-50 transition-all">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- HUD CONSOLE -->
+                <div class="bg-white p-5 rounded-2xl border-2 border-slate-200">
+                    <div class="flex items-center justify-between mb-3 text-slate-400">
+                        <span class="text-[10px] font-bold uppercase tracking-widest flex items-center gap-2 text-slate-500">
+                            <span class="w-2 h-2 bg-teal-400 rounded-full animate-pulse shadow-sm"></span> <span data-i18n="systemLog">System Log</span>
+                        </span>
+                        <i data-lucide="terminal-square" class="w-4 h-4"></i>
+                    </div>
+                    <div id="status-msg" class="h-24 overflow-y-auto console-text text-[11px] leading-relaxed p-3 custom-scrollbar font-medium">
+                        <div class="text-teal-600 mb-1" data-i18n="msgInit">System initialized. Awaiting user input...</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <!-- Hidden canvas for PDF to Image conversion -->
+    <canvas id="pdf-render-canvas" style="display:none;"></canvas>
+
+    <!-- SCRIPT ENGINE -->
+    <script>
+        // Regression coefficients
+        const coeffs = { const: 0.9521, l: 0.00012, w: 0.00035, h: 0.00035, t: 0.0185, comp: 0.0124, chan: -0.0042, isl: 0.0512 };
+        const SG = 1.4;
+
+        // i18n Dictionary
+        const translations = {
+            ja: {
+                title: "AI 体積予測",
+                systemReady: "システム準備完了",
+                getApiKey: "取得はこちら",
+                apiKeyLabel: "Gemini API キー",
+                dropZoneTitle: "図面をドロップ または ペースト (Ctrl+V)",
+                dropZoneSub: "クリックしてファイルを選択することもできます",
+                runAnalysis: "AI 図面解析を実行",
+                clearImage: "画像をクリア",
+                paramsTitle: "抽出パラメータ＆手動調整",
+                calculateBtn: "体積・重量を計算",
+                elbowLabel: "エルボ形状補正 (L字曲がり)",
+                finalCalc: "最終計算結果",
+                densityLabel: "比重 SG",
+                predictedVol: "予測体積",
+                optimizedWeight: "最適化重量",
+                multiplier: "補正係数 Multiplier",
+                dataHistory: "データ履歴",
+                addPresent: "現在値を保存",
+                historyTime: "時刻",
+                historyDim: "L/W/H",
+                historyVol: "生体積",
+                historyWeight: "重量",
+                historyEmpty: "履歴がありません",
+                csvDownload: "CSVダウンロード",
+                clearHistory: "履歴クリア",
+                printBtn: "印刷用レポート",
+                reportTitle: "AI 体積・重量計算レポート",
+                systemLog: "システムログ",
+                labelL: "全長 L (mm)",
+                labelW: "幅・外径 W (mm)",
+                labelH: "高さ H (mm)",
+                labelT: "肉厚 T (mm)",
+                labelSteps: "断面変化 (回数)",
+                labelRawVol: "AI 生体積 (mm³)",
+                manualOffset: "マニュアル補正微調整",
+                msgInit: "システムが初期化されました。入力を待機中...",
+                msgGeomCalc: "理論値（幾何学形状）で上書きしました。",
+                msgQuotaExceeded: "API利用制限（1日の上限など）に達しました。1分待つか、寸法を手動で入力して魔法の杖🪄ボタンを使用してください。",
+                msgFileLoaded: (name) => `ファイルを読み込みました: ${name}`,
+                msgDrawingCleared: "図面をクリアしました。",
+                msgAiScanning: "AIによる画像スキャンを開始...",
+                msgAiSuccess: (model) => `AI抽出が完了しました (${model})`,
+                msgManualCalc: "手動計算を実行しました。",
+                msgErrorParse: "AIレスポンスの解析に失敗しました。次のモデルを試します...",
+                msgCooldown: (s) => `クールダウン中... 残り ${s}秒`,
+                msgReady: "システム準備完了。",
+                msgApiKeyMissing: "Gemini API キーを入力してください。",
+                msgNoRecord: "空のレコードは保存できません。",
+                msgAiAborted: (err) => `AIスキャンが中断されました: ${err}`
+            },
+            en: {
+                title: "AI Volume Predictor",
+                systemReady: "System Ready",
+                getApiKey: "Get it here",
+                apiKeyLabel: "Gemini API Key",
+                dropZoneTitle: "Drop Drawing or Paste (Ctrl+V)",
+                dropZoneSub: "You can also click to select a file",
+                runAnalysis: "Run AI Analysis",
+                clearImage: "Clear Drawing",
+                paramsTitle: "Parameters & Manual Adjustment",
+                calculateBtn: "Calculate Volume & Weight",
+                elbowLabel: "Elbow Correction (L-bend)",
+                finalCalc: "Final Calculation",
+                densityLabel: "Density SG",
+                predictedVol: "Predicted Volume",
+                optimizedWeight: "Optimized Weight",
+                multiplier: "Multiplier",
+                dataHistory: "Data History",
+                addPresent: "Add Present",
+                historyTime: "Time",
+                historyDim: "L/W/H",
+                historyVol: "RawVol",
+                historyWeight: "Weight",
+                historyEmpty: "No records saved yet",
+                csvDownload: "CSV Download",
+                clearHistory: "Clear History",
+                printBtn: "PRINT REPORT",
+                reportTitle: "AI Volume & Weight Report",
+                systemLog: "System Log",
+                labelL: "Length L (mm)",
+                labelW: "Width W (mm)",
+                labelH: "Height H (mm)",
+                labelT: "Thickness T (mm)",
+                labelSteps: "Steps (qty)",
+                labelRawVol: "AI Raw Vol (mm³)",
+                manualOffset: "Manual Offset Adj.",
+                msgInit: "System initialized. Awaiting user input...",
+                msgGeomCalc: "Overwritten with geometric theoretical value.",
+                msgQuotaExceeded: "API Quota exceeded. Please wait 1 min or use Manual Input + 🪄 Geometric button.",
+                msgFileLoaded: (name) => `File loaded: ${name}`,
+                msgDrawingCleared: "Drawing cleared.",
+                msgAiScanning: "Initiating AI Visual Scan...",
+                msgAiSuccess: (model) => `AI Extraction complete via ${model}!`,
+                msgManualCalc: "Manual recalculation performed.",
+                msgErrorParse: "Failed to parse AI response. Retrying next model...",
+                msgCooldown: (s) => `Cooling down... ${s}s remaining`,
+                msgReady: "System ready.",
+                msgApiKeyMissing: "Please enter your Gemini API Key first.",
+                msgNoRecord: "Cannot save empty record.",
+                msgAiAborted: (err) => `AI Scan aborted: ${err}`
+            }
+        };
+
+        let currentLang = localStorage.getItem('v7_lang') || 'ja';
+
+        function setLanguage(lang) {
+            currentLang = lang;
+            localStorage.setItem('v7_lang', lang);
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (translations[lang][key]) el.innerText = translations[lang][key];
+            });
+
+            // Toggle button styles
+            const jaBtn = document.getElementById('lang-ja-btn');
+            const enBtn = document.getElementById('lang-en-btn');
+            if (lang === 'ja') {
+                jaBtn.className = "px-3 py-1 text-[10px] font-black rounded-lg transition-all bg-white shadow-sm text-teal-600 scale-105";
+                enBtn.className = "px-3 py-1 text-[10px] font-black rounded-lg transition-all text-slate-400 hover:text-slate-600 scale-100";
+            } else {
+                enBtn.className = "px-3 py-1 text-[10px] font-black rounded-lg transition-all bg-white shadow-sm text-teal-600 scale-105";
+                jaBtn.className = "px-3 py-1 text-[10px] font-black rounded-lg transition-all text-slate-400 hover:text-slate-600 scale-100";
+            }
+            renderHistoryTable();
+        }
+
+        // UI Elements
+        const apiKeyUI = document.getElementById('api-key-ui');
+        const fileInput = document.getElementById('file-input');
+        const dropZone = document.getElementById('drop-zone');
+        const analyzeBtn = document.getElementById('analyze-btn');
+        const manualCalcBtn = document.getElementById('manual-calc-btn');
+        const statusMsg = document.getElementById('status-msg');
+        const imagePreview = document.getElementById('image-preview');
+        const pdfPreview = document.getElementById('pdf-preview');
+        const previewContainer = document.getElementById('preview-container');
+        const uploadUI = document.getElementById('upload-ui');
+        const pdfRenderCanvas = document.getElementById('pdf-render-canvas');
+        
+        // History Elements
+        const historyTableBody = document.getElementById('history-table-body');
+        const historyEmpty = document.getElementById('history-empty');
+        const saveRecordBtn = document.getElementById('save-record-btn');
+        const exportCsvBtn = document.getElementById('export-csv-btn');
+        const clearHistoryBtn = document.getElementById('clear-history-btn');
+
+        let currentFileBase64 = null; // Store Data URL of image for display/api
+        let rawFile = null;           // Store original File object
+        let isWaiting = false;
+        let historyData = [];
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const savedKey = localStorage.getItem('v6_api_key');
+            if (savedKey) apiKeyUI.value = savedKey;
+            
+            // Load history from local storage
+            const savedHistory = localStorage.getItem('v7_calc_history');
+            if (savedHistory) {
+                try {
+                    historyData = JSON.parse(savedHistory);
+                } catch(e) { console.error("Could not load history"); }
+            }
+
+            // Language Setup
+            document.getElementById('lang-ja-btn').addEventListener('click', () => setLanguage('ja'));
+            document.getElementById('lang-en-btn').addEventListener('click', () => setLanguage('en'));
+            setLanguage(currentLang);
+
+            lucide.createIcons();
+            // Initial zero calculation
+            calculateResultsLocally();
+        });
+
+        apiKeyUI.addEventListener('input', () => {
+            localStorage.setItem('v6_api_key', apiKeyUI.value.trim());
+        });
+
+        function log(msg, type = "info") {
+            const time = new Date().toLocaleTimeString('ja-JP', { hour12: false });
+            let colorClass = "text-slate-600";
+            if (type === "error") colorClass = "text-rose-500 font-bold bg-rose-50 p-1 rounded";
+            if (type === "success") colorClass = "text-teal-600 font-bold bg-teal-50 p-1 rounded";
+            if (type === "ai") colorClass = "text-indigo-600 font-bold";
+            
+            const line = `<div class="mb-1.5 ${colorClass}"><span class="text-slate-400 font-normal">[${time}]</span> ${msg}</div>`;
+            statusMsg.innerHTML += line;
+            statusMsg.scrollTop = statusMsg.scrollHeight;
+        }
+
+        // --- PDF TO IMAGE EXTRACTOR FOR API ---
+        const extractImageFromPdf = async (file) => {
+            return new Promise(async (resolve, reject) => {
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    
+                    if (window.location.protocol === 'file:') {
+                        pdfjsLib.GlobalWorkerOptions.workerSrc = '';
+                    }
+
+                    const pdf = await pdfjsLib.getDocument({data: new Uint8Array(arrayBuffer)}).promise;
+                    const page = await pdf.getPage(1);
+                    
+                    const baseWidth = page.getViewport({scale: 1}).width;
+                    const scale = Math.min(1.5, 2000 / baseWidth);
+                    const viewport = page.getViewport({scale: scale});
+                    
+                    const context = pdfRenderCanvas.getContext('2d');
+                    pdfRenderCanvas.height = viewport.height;
+                    pdfRenderCanvas.width = viewport.width;
+                    
+                    await page.render({canvasContext: context, viewport: viewport}).promise;
+                    
+                    const dataUrl = pdfRenderCanvas.toDataURL('image/jpeg', 0.8);
+                    if (!dataUrl || dataUrl.length < 50) throw new Error("PDF Canvas render failed.");
+                    
+                    resolve(dataUrl.split(',')[1]);
+                } catch (err) {
+                    console.error(err);
+                    reject(new Error("PDF読み込みエラー: " + err.message));
+                }
+            });
+        };
+
+        const getBase64ImageForApi = async (file) => {
+            if (file.type === 'application/pdf') {
+                return await extractImageFromPdf(file);
+            } else {
+                return new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (e) => resolve(e.target.result.split(',')[1]);
+                    reader.onerror = (e) => reject(new Error("画像読み込み失敗"));
+                    reader.readAsDataURL(file);
+                });
+            }
+        };
+
+        // --- FILE HANDLING (Upload, D&D, Paste) ---
+        function handleGivenFile(file) {
+            if (!file) return;
+            // Validate file type
+            if (!file.type.startsWith('image/') && file.type !== 'application/pdf') {
+                log("Unsupported file type. Please use PNG, JPG, or PDF.", "error"); // Generic error stays
+                return;
+            }
+
+            rawFile = file;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                uploadUI.classList.add('hidden');
+                previewContainer.classList.remove('hidden');
+                dropZone.classList.remove('border-dashed', 'border-slate-300');
+                dropZone.classList.add('border-solid', 'border-teal-300', 'bg-teal-50/30');
+
+                if (file.type.startsWith('image/')) {
+                    imagePreview.src = e.target.result; imagePreview.classList.remove('hidden'); pdfPreview.classList.add('hidden');
+                } else if (file.type === 'application/pdf') {
+                    pdfPreview.src = URL.createObjectURL(file); 
+                    pdfPreview.classList.remove('hidden'); imagePreview.classList.add('hidden');
+                }
+                analyzeBtn.disabled = isWaiting;
+                log(translations[currentLang].msgFileLoaded(file.name || 'Pasted Image'), "success");
+            };
+            reader.readAsDataURL(file);
+        }
+
+        // 1. File Input (Clicking)
+        fileInput.addEventListener('change', (e) => handleGivenFile(e.target.files[0]));
+        
+        dropZone.addEventListener('click', (e) => { 
+            if (e.target.id === 'reset-file' || e.target.closest('#reset-file') || e.target.closest('#analyze-btn')) return; 
+            if (!uploadUI.classList.contains('hidden')) {
+                fileInput.click(); 
+            }
+        });
+        
+        // 2. Drag & Drop
+        ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, e => { e.preventDefault(); e.stopPropagation(); }, false);
+        });
+        ['dragenter', 'dragover'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.add('dragover'));
+        });
+        ['dragleave', 'drop'].forEach(eventName => {
+            dropZone.addEventListener(eventName, () => dropZone.classList.remove('dragover'));
+        });
+        dropZone.addEventListener('drop', (e) => {
+            let dt = e.dataTransfer;
+            if (dt.files && dt.files.length > 0) handleGivenFile(dt.files[0]);
+        });
+
+        // 3. Paste (Ctrl+V) anywhere on the window
+        window.addEventListener('paste', (e) => {
+            if (e.clipboardData && e.clipboardData.files && e.clipboardData.files.length > 0) {
+                // Prevent defaulting if we found a file to handle
+                e.preventDefault();
+                handleGivenFile(e.clipboardData.files[0]);
+            }
+        });
+
+        // Reset file logic
+        document.getElementById('reset-file').addEventListener('click', (e) => {
+            e.stopPropagation(); 
+            uploadUI.classList.remove('hidden'); 
+            previewContainer.classList.add('hidden');
+            dropZone.classList.add('border-dashed', 'border-slate-300');
+            dropZone.classList.remove('border-solid', 'border-teal-300', 'bg-teal-50/30');
+            
+            analyzeBtn.disabled = true; 
+            fileInput.value = ''; 
+            rawFile = null; 
+            if (pdfPreview.src) URL.revokeObjectURL(pdfPreview.src);
+            imagePreview.src = ""; // Clear image too
+            log(translations[currentLang].msgDrawingCleared);
+        });
+
+        // --- PRINT LOGIC ---
+        document.getElementById('print-report-btn').addEventListener('click', async () => {
+            const now = new Date();
+            document.getElementById('print-date').innerText = now.toLocaleDateString(currentLang === 'ja' ? 'ja-JP' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+            document.getElementById('print-time').innerText = now.toLocaleTimeString(currentLang === 'ja' ? 'ja-JP' : 'en-US');
+            document.getElementById('print-elbow-val').innerText = document.getElementById('isl').checked ? 'ON' : 'OFF';
+
+            const offset = document.getElementById('val-manual-offset').value;
+            document.getElementById('print-offset-val').innerText = (offset >= 0 ? '+' : '') + offset + '%';
+            
+            // If PDF is showing, we need to ensure the image-preview has the rendered content for clean printing
+            if (rawFile && rawFile.type === 'application/pdf') {
+                try {
+                    const base64 = await extractImageFromPdf(rawFile);
+                    imagePreview.src = 'data:image/jpeg;base64,' + base64;
+                    // Ensure the image is ready before printing
+                    await new Promise(r => { imagePreview.onload = r; if(imagePreview.complete) r(); });
+                } catch (e) { console.error("Could not render PDF for print", e); }
+            } else if (rawFile && rawFile.type.startsWith('image/')) {
+                // If it's an image, ensure it's loaded in imagePreview
+                if (!imagePreview.src) {
+                    const reader = new FileReader();
+                    await new Promise(r => {
+                        reader.onload = (e) => { imagePreview.src = e.target.result; r(); };
+                        reader.readAsDataURL(rawFile);
+                    });
+                }
+            }
+            
+            // Short delay to ensure browser rendering catches up with the src change
+            setTimeout(() => {
+                window.print();
+            }, 500);
+        });
+
+        // --- AI LOGIC ---
+        async function analyzeDrawing() {
+            if (!rawFile || isWaiting) return;
+            const key = apiKeyUI.value.trim();
+            if (!key) { log(translations[currentLang].msgApiKeyMissing, "error"); return; }
+
+            analyzeBtn.disabled = true;
+            document.getElementById('scan-line').classList.remove('hidden');
+            log(translations[currentLang].msgAiScanning, "ai");
+
+            try {
+                const base64Data = await getBase64ImageForApi(rawFile);
+
+                const prompt = `あなたは熟練の3D CAD設計エンジニアです。添付された図面（PVC DIP成形品、中空構造のキャップやカバーなど）を精査してください。
+この製品は、金型の外側に一定の肉厚(T)で樹脂が付着して製造されます。
+以下の数値をミリメートル(mm)単位で正確に読み取り、推測し、**必ずJSONデータのみ**を出力してください。
+
+1. "val-l": 製品の全長L
+2. "val-w": 主要な幅W（円柱の場合は外径）
+3. "val-h": 主要な高さH（円柱の場合はWと同じ）
+4. "val-t": 肉厚T（図面内の t= または THICK などの指定値）
+5. "val-chan": 断面形状の変化回数（例: 「四角から細い円に変わる」は1。「段付き円柱が2回細くなる」は2）
+6. "val-comp": 形状複雑さスコア（1.0〜10.0）。単なる単一形状なら1.0、複合形状や段付きなら3.0〜6.0、肉だまりや非対称要素が多いなら8.0以上。
+7. "val-shape": 推定される基本形状。"box", "cylinder", "cyl_to_box", "cyl_to_cyl", "box_plus_cyl", "other" のいずれか。
+
+【出力形式の絶対ルール】
+Markdown記法（\`\`\`json など）や説明文は一切含めず、純粋なJSONオブジェクトのみを返してください。`;
+
+                const apiMimeType = rawFile.type === 'application/pdf' ? 'image/jpeg' : rawFile.type;
+                const payload = {
+                    contents: [{ parts: [
+                        { text: prompt }, 
+                        { inlineData: { mimeType: apiMimeType, data: base64Data } }
+                    ]}],
+                    generationConfig: { temperature: 0.1, responseMimeType: "application/json" }
+                };
+
+                const modelsToTry = [
+                    'gemini-2.5-flash',
+                    'gemini-2.5-pro',
+                    'gemini-2.5-flash-lite',
+                    'gemini-2.0-flash-thinking-exp-01-21',
+                    'gemini-1.5-flash-latest',
+                    'gemini-1.5-flash-8b-latest',
+                    'gemini-1.5-flash'
+                ];
+
+                let success = false;
+                let lastError = "";
+
+                for (const model of modelsToTry) {
+                    if (success) break;
+                    log(`Trying model: ${model}...`);
+                    
+                    try {
+                        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`;
+                        const res = await fetch(endpoint, {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify(payload)
+                        });
+
+                        if (!res.ok) {
+                            let errDetail = await res.text();
+                            try { const errJson = JSON.parse(errDetail); if (errJson.error) errDetail = errJson.error.message; } catch(e){}
+                            lastError = errDetail;
+                            
+                            if (res.status === 404) continue; // Try next model
+                            if (res.status === 403) { log(`API Key invalid or lacks permissions.`, "error"); break; }
+                            if (res.status === 429) { 
+                                const errBody = await res.text();
+                                if (errBody.includes("limit: 0")) {
+                                    log(`Model ${model}: Limit 0 (Quota Restricted). Trying next...`, "error");
+                                    continue; // Try next model instead of returning, maybe some models are blocked while others aren't
+                                } else {
+                                    log(translations[currentLang].msgQuotaExceeded, "error"); 
+                                    startCooldown(60); 
+                                    success = false;
+                                    return; 
+                                }
+                            }
+                            log(`Model ${model} Error (${res.status}): Skip.`, "error");
+                            continue; // Try next for any non-success status
+                        } 
+
+                        const data = await res.json();
+                        if (data.candidates && data.candidates[0].content.parts[0].text) {
+                            const rawText = data.candidates[0].content.parts[0].text;
+                            const cleanStr = rawText.replace(/```json/g, '').replace(/```/g, '').trim();
+                            
+                            try {
+                                const json = JSON.parse(cleanStr);
+                                const mapping = ['val-l', 'val-w', 'val-h', 'val-t', 'val-chan', 'val-comp'];
+                                mapping.forEach(id => {
+                                    if (json[id] !== undefined && document.getElementById(id)) {
+                                        const el = document.getElementById(id);
+                                        el.value = json[id];
+                                        el.classList.add('bg-rose-50', 'border-rose-300');
+                                        setTimeout(() => el.classList.remove('bg-rose-50', 'border-rose-300'), 1000);
+                                    }
+                                });
+
+                                if (json['val-shape'] && document.getElementById('val-shape-select')) {
+                                    const shape = json['val-shape'];
+                                    document.getElementById('val-shape-select').value = shape;
+                                    const btn = document.querySelector(`.shape-btn[data-shape="${shape}"]`);
+                                    if (btn) {
+                                        document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+                                        btn.classList.add('active');
+                                    }
+                                }
+                                
+                                log(translations[currentLang].msgAiSuccess(model), "success");
+                                log(currentLang === 'ja' ? '寸法に基づき理論体積を自動計算します...' : 'Auto-calculating geometric volume based on dimensions...', "ai");
+                                
+                                // NEW: Auto-calc geometric volume from extracted dimensions
+                                calculateGeometricVolume();
+                                success = true;
+                            } catch (parseErr) {
+                                log(translations[currentLang].msgErrorParse, "error");
+                            }
+                        }
+                    } catch (fetchErr) {
+                        log(`Network Error: ${fetchErr.message}`, "error");
+                        break;
+                    }
+                }
+
+                if (!success) log(translations[currentLang].msgAiAborted(lastError), "error");
+
+            } catch (err) {
+                log(`Error: ${err.message}`, "error");
+            } finally {
+                if (!isWaiting) analyzeBtn.disabled = false;
+                document.getElementById('scan-line').classList.add('hidden');
+            }
+        }
+
+        function startCooldown(seconds) {
+            isWaiting = true; analyzeBtn.disabled = true;
+            let remaining = seconds;
+            const timer = setInterval(() => {
+                log(`Cooling down... ${remaining}s remaining`, "error");
+                remaining -= 10;
+                if (remaining <= 0) { 
+                    clearInterval(timer); isWaiting = false; analyzeBtn.disabled = (!rawFile); 
+                    log(translations[currentLang].msgReady, "success"); 
+                }
+            }, 10000);
+        }
+
+        analyzeBtn.addEventListener('click', (e) => { e.stopPropagation(); analyzeDrawing(); });
+
+
+        // --- MANUAL CALCULATION LOGIC ---
+        function calculateResultsLocally() {
+            const getVal = (id) => parseFloat(document.getElementById(id).value) || 0;
+            const l = getVal('val-l');
+            const w = getVal('val-w');
+            const h = getVal('val-h');
+            const t = getVal('val-t');
+            const chan = getVal('val-chan');
+            const comp = getVal('val-comp') || 7; 
+            const base = getVal('val-base-vol');
+            const isL = document.getElementById('isl').checked ? 1 : 0;
+            const manualOffset = getVal('val-manual-offset'); // Percentage -50 to +50
+            
+            // Regression Multiplier C Calculation
+            let ratio = coeffs.const + (l * coeffs.l) + (w * coeffs.w) + (h * coeffs.h) + (t * coeffs.t) + (comp * coeffs.comp) + (chan * coeffs.chan) + (isL * coeffs.isl);
+            
+            // Apply Manual Offset Multiplier
+            const offsetMultiplier = 1 + (manualOffset / 100);
+            const finalRatio = Math.max(0.1, ratio) * offsetMultiplier;
+            
+            // Final Values
+            const finalVol = base * finalRatio; 
+            const finalWeight = (finalVol / 1000) * SG;
+            
+            // Animate results
+            const volEl = document.getElementById('final-vol');
+            const weightEl = document.getElementById('final-weight');
+            
+            volEl.innerText = Math.round(finalVol).toLocaleString();
+            weightEl.innerText = finalWeight.toFixed(2);
+            document.getElementById('ratio-text').innerText = 'x' + finalRatio.toFixed(4);
+            
+            // Update offset UI
+            const offsetDisplay = document.getElementById('manual-offset-val');
+            offsetDisplay.innerText = (manualOffset >= 0 ? '+' : '') + manualOffset + '%';
+            
+            // Pop effect
+            volEl.parentElement.parentElement.classList.add('scale-[1.02]', 'shadow-2xl');
+            setTimeout(() => volEl.parentElement.parentElement.classList.remove('scale-[1.02]', 'shadow-2xl'), 300);
+            
+            return { l, w, h, t, chan, comp, base, isL, finalVol, finalWeight, ratio: finalRatio };
+        }
+
+        // Geometric Volume Calculation
+        function calculateGeometricVolume() {
+            const l = parseFloat(document.getElementById('val-l').value) || 0;
+            const w = parseFloat(document.getElementById('val-w').value) || 0;
+            const h = parseFloat(document.getElementById('val-h').value) || 0;
+            const t = parseFloat(document.getElementById('val-t').value) || 0;
+            const shape = document.getElementById('val-shape-select').value;
+            
+            let vol = 0;
+            const getBoxVol = (L, W, H, T) => {
+                const outer = L * W * H;
+                const inner = Math.max(0, L - T) * Math.max(0, W - 2*T) * Math.max(0, H - 2*t);
+                return outer - inner;
+            };
+            const getCylVol = (L, OD, T) => {
+                const r_out = OD / 2;
+                const r_in = Math.max(0, r_out - T);
+                const area_out = Math.PI * Math.pow(r_out, 2);
+                const area_in = Math.PI * Math.pow(r_in, 2);
+                return (area_out * L) - (area_in * Math.max(0, L - T));
+            };
+
+            switch(shape) {
+                case 'box':
+                    vol = getBoxVol(l, w, h, t);
+                    break;
+                case 'cylinder':
+                    vol = getCylVol(l, w, t);
+                    break;
+                case 'cyl_to_box':
+                    // Average of Box and Cyl
+                    vol = (getBoxVol(l, w, h, t) + getCylVol(l, w, t)) / 2;
+                    break;
+                case 'cyl_to_cyl':
+                    // Assuming step change, approx with heavier side or average
+                    vol = getCylVol(l, w, t) * 1.1; 
+                    break;
+                case 'box_plus_cyl':
+                    // Mixed
+                    vol = getBoxVol(l, w, h, t) + getCylVol(l/3, w, t);
+                    break;
+                case 'other':
+                    vol = getBoxVol(l, w, h, t) * 1.25; // Safety margin
+                    break;
+            }
+            
+            const baseInput = document.getElementById('val-base-vol');
+            baseInput.value = Math.round(vol);
+            baseInput.classList.add('bg-teal-100', 'scale-105');
+            setTimeout(() => baseInput.classList.remove('bg-teal-100', 'scale-105'), 500);
+            
+            log(translations[currentLang].msgGeomCalc, "success");
+            calculateResultsLocally();
+        }
+
+        // Initialize Shape Selector Buttons
+        document.querySelectorAll('.shape-btn').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const shape = btn.dataset.shape;
+                document.getElementById('val-shape-select').value = shape;
+                
+                // Toggle active state
+                document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                
+                // Recalculate if possible
+                calculateGeometricVolume();
+            });
+        });
+
+        // Update visual buttons when AI sets the shape
+        const originalSetShapeFromAI = (shape) => {
+            const select = document.getElementById('val-shape-select');
+            if (select) {
+                select.value = shape;
+                const btn = document.querySelector(`.shape-btn[data-shape="${shape}"]`);
+                if (btn) {
+                    document.querySelectorAll('.shape-btn').forEach(b => b.classList.remove('active'));
+                    btn.classList.add('active');
+                }
+            }
+        };
+
+        document.getElementById('apply-geom-btn').addEventListener('click', calculateGeometricVolume);
+        document.getElementById('val-manual-offset').addEventListener('input', calculateResultsLocally);
+
+        manualCalcBtn.addEventListener('click', () => {
+            const base = parseFloat(document.getElementById('val-base-vol').value) || 0;
+            if (base === 0) {
+                // If base volume is missing, try to calculate it geometrically first
+                calculateGeometricVolume();
+            } else {
+                calculateResultsLocally();
+                log(translations[currentLang].msgManualCalc, "success");
+            }
+        });
+
+
+        // --- DATA HISTORY & EXPORT LOGIC ---
+        function renderHistoryTable() {
+            historyTableBody.innerHTML = '';
+            
+            if (historyData.length === 0) {
+                historyEmpty.classList.remove('hidden');
+                historyTableBody.parentElement.classList.add('hidden');
+                return;
+            }
+            
+            historyEmpty.classList.add('hidden');
+            historyTableBody.parentElement.classList.remove('hidden');
+            
+            // Sort newest first
+            const sorted = [...historyData].reverse();
+            
+            const t = translations[currentLang];
+            historyTableBody.parentElement.querySelector('thead').innerHTML = `
+                <tr>
+                    <th class="py-2 pl-2">${t.historyTime}</th>
+                    <th>${t.historyDim}</th>
+                    <th>${t.historyVol}</th>
+                    <th>${t.historyWeight}</th>
+                </tr>
+            `;
+            
+            historyEmpty.querySelector('span').innerText = t.historyEmpty;
+
+            sorted.forEach(row => {
+                const tr = document.createElement('tr');
+                tr.className = "border-b border-slate-100 hover:bg-slate-50 transition-colors";
+                tr.innerHTML = `
+                    <td class="py-2 pl-2 font-mono text-[10px] text-slate-400">${row.time}</td>
+                    <td class="font-bold">${row.l}/${row.w}/${row.h}</td>
+                    <td class="text-teal-600 font-bold">${Math.round(row.base)}</td>
+                    <td class="text-emerald-600 font-black">${row.weight}g</td>
+                `;
+                historyTableBody.appendChild(tr);
+            });
+        }
+
+        saveRecordBtn.addEventListener('click', () => {
+            const results = calculateResultsLocally(); // Ensure we save latest
+            
+            if (results.finalVol === 0 && results.l === 0) {
+                log(translations[currentLang].msgNoRecord, "error"); return;
+            }
+            
+            const now = new Date();
+            const timeStr = `${now.getHours().toString().padStart(2, '0')}:${now.getMinutes().toString().padStart(2, '0')}:${now.getSeconds().toString().padStart(2, '0')}`;
+            
+            const record = {
+                timestamp: now.toISOString(),
+                time: timeStr,
+                l: results.l, w: results.w, h: results.h, t: results.t,
+                changes: results.chan, complexity: results.comp, isL: results.isL,
+                base: results.base, finalVol: Math.round(results.finalVol), weight: results.finalWeight.toFixed(2),
+                filename: rawFile ? rawFile.name : "Manual/Paste"
+            };
+            
+            historyData.push(record);
+            localStorage.setItem('v7_calc_history', JSON.stringify(historyData));
+            
+            renderHistoryTable();
+            log("Record added to internal history.", "success");
+        });
+
+        clearHistoryBtn.addEventListener('click', () => {
+            if (confirm("Are you sure you want to clear all recorded history? This cannot be undone.")) {
+                historyData = [];
+                localStorage.removeItem('v7_calc_history');
+                renderHistoryTable();
+                log("History purged.");
+            }
+        });
+
+        exportCsvBtn.addEventListener('click', () => {
+            if (historyData.length === 0) {
+                alert("No data to export!"); return;
+            }
+            
+            const headers = ["Timestamp", "Filename", "L", "W", "H", "T", "Changes", "Complexity", "Is L-Shape", "AI Raw Base Vol", "Calculated Final Vol", "Weight (g)"];
+            let csvContent = headers.join(",") + "\n";
+            
+            historyData.forEach(row => {
+                const rowData = [
+                    row.timestamp,
+                    `"${row.filename}"`,
+                    row.l, row.w, row.h, row.t,
+                    row.changes, row.complexity, row.isL,
+                    row.base, row.finalVol, row.weight
+                ];
+                csvContent += rowData.join(",") + "\n";
+            });
+            
+            // Create Blob and trigger download
+            const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' }); // BOM for Excel Japanese support
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url);
+            
+            const dateStr = new Date().toISOString().slice(0,10).replace(/-/g, '');
+            link.setAttribute("download", `DIP_Volume_Calculations_${dateStr}.csv`);
+            link.style.visibility = 'hidden';
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            
+            log("CSV Export downloaded.", "success");
+        });
+
+    </script>
+</body>
+</html>
